@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vector Range — Personal FPS Sandbox</title>
+<style>
+:root{color-scheme:dark;--ink:#dce8ef;--muted:#8e9fac;--accent:#62e3b4;--panel:#141e26}
+*{box-sizing:border-box}body{margin:0;background:#0b141b;color:var(--ink);font:14px "Segoe UI",system-ui,sans-serif;overflow:hidden}canvas{width:100vw;height:100vh;display:block;cursor:crosshair}
+.hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:24px}.top{display:flex;justify-content:space-between;align-items:flex-start}.brand{font-size:20px;font-weight:800;letter-spacing:3px}.sub{color:var(--muted);font-size:11px;letter-spacing:1.1px;margin-top:5px}.stats{display:flex;gap:24px;background:#111b24d9;border:1px solid #30424d;padding:13px 18px;border-radius:12px}.stat small{display:block;font-size:10px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}.stat strong{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}.bottom{display:flex;justify-content:space-between;align-items:end;gap:18px}.badge{border:1px solid #45665f;border-radius:8px;background:#172b27df;color:var(--accent);font-weight:700;padding:10px 14px;letter-spacing:.7px}.badge.off{color:#a8b5c0;border-color:#384a56;background:#18222b}.hint{color:#becbd3;font-size:12px;text-shadow:0 1px 4px #000}.menu{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(450px,calc(100vw - 30px));max-height:88vh;overflow:auto;padding:24px;background:#111c25f5;border:1px solid #334a59;border-radius:18px;box-shadow:0 20px 100px #000b}.hidden{display:none}.menu h1{margin:0 0 7px;font-size:28px;letter-spacing:-1px}.menu p{color:var(--muted);line-height:1.5;margin:0 0 19px}.control{margin:14px 0}.control label{display:flex;justify-content:space-between;color:#dce8ef;font-size:13px;margin-bottom:7px}.control span{color:var(--accent);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--accent)}select{background:#202d36;border:1px solid #40535e;color:#e3eaf0;padding:9px;border-radius:7px;width:100%;font:inherit}button{border:0;border-radius:8px;font:inherit;font-weight:750;padding:12px;cursor:pointer;background:var(--accent);color:#10271f;width:100%;margin-top:12px}button.secondary{background:#263641;color:#dce8ef;margin-top:8px}kbd{background:#263641;padding:2px 5px;border-radius:4px;color:#dce8ef}.keys{font-size:12px;color:var(--muted);line-height:1.8;margin-top:14px}.notice{color:#ffb672!important;margin-top:8px!important;font-size:12px}
+</style></head>
+<body>
+<canvas id="arena" aria-label="Original first-person target practice arena"></canvas>
+<div class="hud"><div class="top"><div><div class="brand">VECTOR RANGE</div><div class="sub">PERSONAL FPS • LOCAL SANDBOX</div></div><div class="stats"><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Shots</small><strong id="shots">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">—</strong></div></div></div><div class="bottom"><div class="badge" id="status">AUTO AIM: ON</div><div class="hint">F2 Toggle aim · RMB Track · LMB Fire · WASD Move · Esc Settings</div></div></div>
+<section class="menu" id="menu">
+<h1>Vector Range</h1><p>Practice with your actual mouse. Automatic aiming works inside this original FPS arena and uses its own target positions.</p>
+<div class="control"><label for="mode">Aim mode</label><select id="mode"><option value="smooth">Smooth automatic tracking</option><option value="snap">Instant target lock</option><option value="off">Manual aim only</option></select></div>
+<div class="control"><label for="activation">Activation</label><select id="activation"><option value="hold">Hold right mouse button</option><option value="always">Always while playing</option></select></div>
+<div class="control"><label for="fov">Lock radius <span id="fovValue">30°</span></label><input id="fov" type="range" min="5" max="90" value="30"></div>
+<div class="control"><label for="speed">Tracking speed <span id="speedValue">12</span></label><input id="speed" type="range" min="1" max="40" value="12"></div>
+<div class="control"><label for="sense">Mouse sensitivity <span id="senseValue">2.0</span></label><input id="sense" type="range" min=".5" max="5" step=".1" value="2"></div>
+<button id="start">Enter range</button><button class="secondary" id="reset">Reset score & targets</button>
+<div class="keys"><kbd>Mouse</kbd> Look &nbsp; <kbd>LMB</kbd> Shoot &nbsp; <kbd>RMB</kbd> Track<br><kbd>F2</kbd> Toggle assistance &nbsp; <kbd>WASD</kbd> Move &nbsp; <kbd>Esc</kbd> Release mouse</div>
+<p id="error" class="notice" hidden></p></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('arena'), ctx=canvas.getContext('2d');
+const TAU=Math.PI*2, RAD=Math.PI/180, clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), wrap=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI;
+function angles(pos,t){const x=t.x-pos.x,y=t.y-pos.y,z=t.z-pos.z;return {yaw:Math.atan2(x,z),pitch:Math.atan2(y,Math.hypot(x,z))}}
+function angleDistance(a,b){return Math.acos(clamp(Math.sin(a.pitch)*Math.sin(b.pitch)+Math.cos(a.pitch)*Math.cos(b.pitch)*Math.cos(wrap(a.yaw-b.yaw)),-1,1))}
+function selectTarget(pos,view,targets,limit){let best=null,dist=limit;for(const t of targets){const a=angles(pos,t),d=angleDistance(view,a);if(d<=dist){dist=d;best=t}}return best}
+function track(view,desired,mode,speed,dt){const k=mode==='snap'?1:1-Math.exp(-speed*dt);return {yaw:wrap(view.yaw+wrap(desired.yaw-view.yaw)*k),pitch:clamp(view.pitch+(desired.pitch-view.pitch)*k,-1.4,1.4)}}
+function rayHit(pos,view,t){const d=Math.hypot(t.x-pos.x,t.y-pos.y,t.z-pos.z);return d>t.r&&angleDistance(view,angles(pos,t))<=Math.asin(t.r/d)}
+window.AimCore={angles,angleDistance,selectTarget,track,rayHit};
+let pos={x:0,y:1.65,z:0},view={yaw:0,pitch:0},targets=[],enabled=true,right=false,locked=false,lock=null,shots=0,hits=0,flash=0,keys=new Set(),runningTime=0,W=0,H=0;
+function spawn(i){return {i,baseX:(i%5-2)*3.3,baseZ:12+Math.floor(i/5)*7,x:0,y:1.8,z:12,r:.58,phase:i*1.37,respawn:0}}
+function reset(){targets=Array.from({length:10},(_,i)=>spawn(i));pos={x:0,y:1.65,z:0};view={yaw:0,pitch:0};shots=hits=0;runningTime=0;lock=null;flash=0;updateTargets();score()}
+function updateTargets(){for(const t of targets){t.x=t.baseX+Math.sin(runningTime*.8+t.phase)*1.05;t.y=1.65+Math.sin(runningTime*.57+t.phase)*.6;t.z=t.baseZ+Math.cos(runningTime*.6+t.phase)*.5}}
+function score(){$('hits').textContent=hits;$('shots').textContent=shots;$('accuracy').textContent=shots?Math.round(hits/shots*100)+'%':'—'}
+function resize(){W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio||1,2);canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',resize);resize();
+const mode=$('mode'),activation=$('activation');
+for(const [id,suffix] of [['fov','°'],['speed',''],['sense','']]){$(id).addEventListener('input',()=>$(id+'Value').textContent=$(id).value+suffix)}
+function status(){const on=enabled&&mode.value!=='off';$('status').textContent=on?(lock?'AUTO AIM: LOCKED':'AUTO AIM: READY'):'AUTO AIM: OFF';$('status').classList.toggle('off',!on)}
+function pressStart(){if(!canvas.requestPointerLock){$('error').hidden=false;$('error').textContent='Pointer lock is unavailable. Open this file in desktop Chrome or Edge.';return}try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(showLockError)}catch(e){showLockError(e)}}
+function showLockError(){$('error').hidden=false;$('error').textContent='Mouse capture was blocked. Click Enter range again in a desktop browser.'}
+$('start').onclick=pressStart;$('reset').onclick=reset;mode.onchange=status;
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;$('menu').classList.toggle('hidden',locked);right=false;keys.clear();lock=null;status()});
+document.addEventListener('pointerlockerror',showLockError);
+document.addEventListener('mousemove',e=>{if(!locked)return;const s=Number($('sense').value)*.001;view.yaw=wrap(view.yaw+e.movementX*s);view.pitch=clamp(view.pitch-e.movementY*s,-1.4,1.4)});
+document.addEventListener('mousedown',e=>{if(!locked)return;if(e.button===2)right=true;if(e.button===0)shoot()});
+document.addEventListener('mouseup',e=>{if(e.button===2)right=false});
+document.addEventListener('contextmenu',e=>{if(locked)e.preventDefault()});
+document.addEventListener('keydown',e=>{if(!locked)return;if(e.code==='F2'&&!e.repeat){e.preventDefault();enabled=!enabled;lock=null;status()}if(['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){keys.add(e.code);e.preventDefault()}});
+document.addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{right=false;keys.clear();lock=null});
+function live(){return targets.filter(t=>t.respawn<=runningTime)}
+function shoot(){shots++;flash=.13;const hitsNow=live().filter(t=>rayHit(pos,view,t)).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y,a.z-pos.z)-Math.hypot(b.x-pos.x,b.y-pos.y,b.z-pos.z));if(hitsNow.length){hits++;hitsNow[0].respawn=runningTime+.8;lock=null}score()}
+function cam(p){const x=p.x-pos.x,y=p.y-pos.y,z=p.z-pos.z,sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);return {x:x*cy-z*sy,y:-x*sy*sp+y*cp-z*cy*sp,z:x*sy*cp+y*sp+z*cy*cp}}
+function proj(p){const f=H/(2*Math.tan(55*RAD/2));return {x:W/2+p.x*f/p.z,y:H/2-p.y*f/p.z,scale:f/p.z}}
+function line(a,b,color){a=cam(a);b=cam(b);const near=.15;if(a.z<near&&b.z<near)return;if(a.z<near){const k=(near-a.z)/(b.z-a.z);a={x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:near}}if(b.z<near){const k=(near-b.z)/(a.z-b.z);b={x:b.x+(a.x-b.x)*k,y:b.y+(a.y-b.y)*k,z:near}}a=proj(a);b=proj(b);ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+function draw(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#101c26');g.addColorStop(.55,'#233744');g.addColorStop(1,'#101c24');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ctx.lineWidth=1;for(let i=-24;i<=24;i+=2){line({x:i,y:0,z:-12},{x:i,y:0,z:36},'#40536088');line({x:-24,y:0,z:i+12},{x:24,y:0,z:i+12},'#40536088')}
+for(let y=0;y<=6;y+=1.5){line({x:-24,y,z:36},{x:24,y,z:36},'#68849255');line({x:-24,y,z:-12},{x:-24,y,z:36},'#68849255');line({x:24,y,z:-12},{x:24,y,z:36},'#68849255')}
+for(let x=-24;x<=24;x+=4)line({x,y:0,z:36},{x,y:6,z:36},'#68849255');
+const visible=live().map(t=>({t,c:cam(t)})).filter(o=>o.c.z>.2).sort((a,b)=>b.c.z-a.c.z);
+for(const {t,c} of visible){const p=proj(c),r=t.r*p.scale;if(p.x+r<0||p.x-r>W||p.y+r<0||p.y-r>H)continue;ctx.save();ctx.translate(p.x,p.y);ctx.fillStyle='#081018';ctx.beginPath();ctx.arc(0,0,r+3,0,TAU);ctx.fill();for(const [a,color] of [[1,'#e07a50'],[.75,'#29353e'],[.52,'#e8e5d8'],[.28,'#f09867']]){ctx.fillStyle=color;ctx.beginPath();ctx.arc(0,0,r*a,0,TAU);ctx.fill()}if(lock===t){ctx.strokeStyle='#62e3b4';ctx.lineWidth=2;ctx.strokeRect(-r-7,-r-7,2*r+14,2*r+14)}ctx.restore()}
+const cx=W/2,cy=H/2;ctx.strokeStyle=lock?'#62e3b4':'#f4f7f9';ctx.lineWidth=2;ctx.beginPath();for(const [x,y] of [[-1,0],[1,0],[0,-1],[0,1]]){ctx.moveTo(cx+x*6,cy+y*6);ctx.lineTo(cx+x*14,cy+y*14)}ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(cx-1,cy-1,2,2);
+if(flash>0){ctx.strokeStyle='#fff8';ctx.beginPath();ctx.arc(cx,cy,20,0,TAU);ctx.stroke()}
+}
+let last=performance.now();
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(locked){runningTime+=dt;updateTargets();const fw=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0),st=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),norm=Math.hypot(fw,st)||1;pos.x=clamp(pos.x+(Math.sin(view.yaw)*fw+Math.cos(view.yaw)*st)*dt*5/norm,-21,21);pos.z=clamp(pos.z+(Math.cos(view.yaw)*fw-Math.sin(view.yaw)*st)*dt*5/norm,-10,9);const active=enabled&&mode.value!=='off'&&(activation.value==='always'||right);if(active){const list=live(),limit=Number($('fov').value)*RAD;if(!lock||!list.includes(lock)||angleDistance(view,angles(pos,lock))>limit)lock=selectTarget(pos,view,list,limit);if(lock)view=track(view,angles(pos,lock),mode.value,Number($('speed').value),dt)}else lock=null;flash=Math.max(0,flash-dt);status()}draw();requestAnimationFrame(frame)}
+reset();status();requestAnimationFrame(frame);
+</script>
+</body></html>
