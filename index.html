@@ -8,16 +8,15 @@
 </style></head>
 <body>
 <canvas id="arena" aria-label="Original first-person target practice arena"></canvas>
-<div class="hud"><div class="top"><div><div class="brand">VECTOR RANGE</div><div class="sub">PERSONAL FPS • LOCAL SANDBOX</div></div><div class="stats"><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Shots</small><strong id="shots">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">—</strong></div></div></div><div class="bottom"><div class="badge" id="status">AUTO AIM: ON</div><div class="hint">F2 Toggle aim · RMB Track · LMB Fire · WASD Move · Esc Settings</div></div></div>
+<div class="hud"><div class="top"><div><div class="brand">VECTOR RANGE</div><div class="sub">PERSONAL FPS • LOCAL SANDBOX</div></div><div class="stats"><div class="stat"><small>Hits</small><strong id="hits">0</strong></div><div class="stat"><small>Shots</small><strong id="shots">0</strong></div><div class="stat"><small>Accuracy</small><strong id="accuracy">—</strong></div></div></div><div class="bottom"><div class="badge" id="status">AUTO AIM: OFF</div><div class="hint">T Aim on / Y Aim off | LMB Fire · WASD Move · Esc Settings</div></div></div>
 <section class="menu" id="menu">
 <h1>Vector Range</h1><p>Practice with your actual mouse. Automatic aiming works inside this original FPS arena and uses its own target positions.</p>
 <div class="control"><label for="mode">Aim mode</label><select id="mode"><option value="smooth">Smooth automatic tracking</option><option value="snap">Instant target lock</option><option value="off">Manual aim only</option></select></div>
-<div class="control"><label for="activation">Activation</label><select id="activation"><option value="hold">Hold right mouse button</option><option value="always">Always while playing</option></select></div>
 <div class="control"><label for="fov">Lock radius <span id="fovValue">30°</span></label><input id="fov" type="range" min="5" max="90" value="30"></div>
 <div class="control"><label for="speed">Tracking speed <span id="speedValue">12</span></label><input id="speed" type="range" min="1" max="40" value="12"></div>
 <div class="control"><label for="sense">Mouse sensitivity <span id="senseValue">2.0</span></label><input id="sense" type="range" min=".5" max="5" step=".1" value="2"></div>
 <button id="start">Enter range</button><button class="secondary" id="reset">Reset score & targets</button>
-<div class="keys"><kbd>Mouse</kbd> Look &nbsp; <kbd>LMB</kbd> Shoot &nbsp; <kbd>RMB</kbd> Track<br><kbd>F2</kbd> Toggle assistance &nbsp; <kbd>WASD</kbd> Move &nbsp; <kbd>Esc</kbd> Release mouse</div>
+<div class="keys"><kbd>Mouse</kbd> Look &nbsp; <kbd>LMB</kbd> Shoot<br><kbd>T</kbd> Aim on &nbsp; <kbd>Y</kbd> Aim off &nbsp; <kbd>WASD</kbd> Move &nbsp; <kbd>Esc</kbd> Release mouse</div>
 <p id="error" class="notice" hidden></p></section>
 <script>
 'use strict';
@@ -29,28 +28,27 @@ function selectTarget(pos,view,targets,limit){let best=null,dist=limit;for(const
 function track(view,desired,mode,speed,dt){const k=mode==='snap'?1:1-Math.exp(-speed*dt);return {yaw:wrap(view.yaw+wrap(desired.yaw-view.yaw)*k),pitch:clamp(view.pitch+(desired.pitch-view.pitch)*k,-1.4,1.4)}}
 function rayHit(pos,view,t){const d=Math.hypot(t.x-pos.x,t.y-pos.y,t.z-pos.z);return d>t.r&&angleDistance(view,angles(pos,t))<=Math.asin(t.r/d)}
 window.AimCore={angles,angleDistance,selectTarget,track,rayHit};
-let pos={x:0,y:1.65,z:0},view={yaw:0,pitch:0},targets=[],enabled=true,right=false,locked=false,lock=null,shots=0,hits=0,flash=0,keys=new Set(),runningTime=0,W=0,H=0;
+let pos={x:0,y:1.65,z:0},view={yaw:0,pitch:0},targets=[],enabled=false,locked=false,lock=null,shots=0,hits=0,flash=0,keys=new Set(),runningTime=0,W=0,H=0;
 function spawn(i){return {i,baseX:(i%5-2)*3.3,baseZ:12+Math.floor(i/5)*7,x:0,y:1.8,z:12,r:.58,phase:i*1.37,respawn:0}}
 function reset(){targets=Array.from({length:10},(_,i)=>spawn(i));pos={x:0,y:1.65,z:0};view={yaw:0,pitch:0};shots=hits=0;runningTime=0;lock=null;flash=0;updateTargets();score()}
 function updateTargets(){for(const t of targets){t.x=t.baseX+Math.sin(runningTime*.8+t.phase)*1.05;t.y=1.65+Math.sin(runningTime*.57+t.phase)*.6;t.z=t.baseZ+Math.cos(runningTime*.6+t.phase)*.5}}
 function score(){$('hits').textContent=hits;$('shots').textContent=shots;$('accuracy').textContent=shots?Math.round(hits/shots*100)+'%':'—'}
 function resize(){W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio||1,2);canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',resize);resize();
-const mode=$('mode'),activation=$('activation');
+const mode=$('mode');
 for(const [id,suffix] of [['fov','°'],['speed',''],['sense','']]){$(id).addEventListener('input',()=>$(id+'Value').textContent=$(id).value+suffix)}
 function status(){const on=enabled&&mode.value!=='off';$('status').textContent=on?(lock?'AUTO AIM: LOCKED':'AUTO AIM: READY'):'AUTO AIM: OFF';$('status').classList.toggle('off',!on)}
 function pressStart(){if(!canvas.requestPointerLock){$('error').hidden=false;$('error').textContent='Pointer lock is unavailable. Open this file in desktop Chrome or Edge.';return}try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(showLockError)}catch(e){showLockError(e)}}
 function showLockError(){$('error').hidden=false;$('error').textContent='Mouse capture was blocked. Click Enter range again in a desktop browser.'}
 $('start').onclick=pressStart;$('reset').onclick=reset;mode.onchange=status;
-document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;$('menu').classList.toggle('hidden',locked);right=false;keys.clear();lock=null;status()});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;$('menu').classList.toggle('hidden',locked);keys.clear();lock=null;status()});
 document.addEventListener('pointerlockerror',showLockError);
 document.addEventListener('mousemove',e=>{if(!locked)return;const s=Number($('sense').value)*.001;view.yaw=wrap(view.yaw+e.movementX*s);view.pitch=clamp(view.pitch-e.movementY*s,-1.4,1.4)});
-document.addEventListener('mousedown',e=>{if(!locked)return;if(e.button===2)right=true;if(e.button===0)shoot()});
-document.addEventListener('mouseup',e=>{if(e.button===2)right=false});
+document.addEventListener('mousedown',e=>{if(!locked)return;if(e.button===0)shoot()});
 document.addEventListener('contextmenu',e=>{if(locked)e.preventDefault()});
-document.addEventListener('keydown',e=>{if(!locked)return;if(e.code==='F2'&&!e.repeat){e.preventDefault();enabled=!enabled;lock=null;status()}if(['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){keys.add(e.code);e.preventDefault()}});
+document.addEventListener('keydown',e=>{if(!locked)return;if((e.code==='KeyT'||e.code==='KeyY')&&!e.repeat){e.preventDefault();enabled=e.code==='KeyT';lock=null;status()}if(['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){keys.add(e.code);e.preventDefault()}});
 document.addEventListener('keyup',e=>keys.delete(e.code));
-addEventListener('blur',()=>{right=false;keys.clear();lock=null});
+addEventListener('blur',()=>{keys.clear();lock=null});
 function live(){return targets.filter(t=>t.respawn<=runningTime)}
 function shoot(){shots++;flash=.13;const hitsNow=live().filter(t=>rayHit(pos,view,t)).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y,a.z-pos.z)-Math.hypot(b.x-pos.x,b.y-pos.y,b.z-pos.z));if(hitsNow.length){hits++;hitsNow[0].respawn=runningTime+.8;lock=null}score()}
 function cam(p){const x=p.x-pos.x,y=p.y-pos.y,z=p.z-pos.z,sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);return {x:x*cy-z*sy,y:-x*sy*sp+y*cp-z*cy*sp,z:x*sy*cp+y*sp+z*cy*cp}}
@@ -66,7 +64,7 @@ const cx=W/2,cy=H/2;ctx.strokeStyle=lock?'#62e3b4':'#f4f7f9';ctx.lineWidth=2;ctx
 if(flash>0){ctx.strokeStyle='#fff8';ctx.beginPath();ctx.arc(cx,cy,20,0,TAU);ctx.stroke()}
 }
 let last=performance.now();
-function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(locked){runningTime+=dt;updateTargets();const fw=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0),st=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),norm=Math.hypot(fw,st)||1;pos.x=clamp(pos.x+(Math.sin(view.yaw)*fw+Math.cos(view.yaw)*st)*dt*5/norm,-21,21);pos.z=clamp(pos.z+(Math.cos(view.yaw)*fw-Math.sin(view.yaw)*st)*dt*5/norm,-10,9);const active=enabled&&mode.value!=='off'&&(activation.value==='always'||right);if(active){const list=live(),limit=Number($('fov').value)*RAD;if(!lock||!list.includes(lock)||angleDistance(view,angles(pos,lock))>limit)lock=selectTarget(pos,view,list,limit);if(lock)view=track(view,angles(pos,lock),mode.value,Number($('speed').value),dt)}else lock=null;flash=Math.max(0,flash-dt);status()}draw();requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(locked){runningTime+=dt;updateTargets();const fw=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0),st=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),norm=Math.hypot(fw,st)||1;pos.x=clamp(pos.x+(Math.sin(view.yaw)*fw+Math.cos(view.yaw)*st)*dt*5/norm,-21,21);pos.z=clamp(pos.z+(Math.cos(view.yaw)*fw-Math.sin(view.yaw)*st)*dt*5/norm,-10,9);const active=enabled&&mode.value!=='off';if(active){const list=live(),limit=Number($('fov').value)*RAD;if(!lock||!list.includes(lock)||angleDistance(view,angles(pos,lock))>limit)lock=selectTarget(pos,view,list,limit);if(lock)view=track(view,angles(pos,lock),mode.value,Number($('speed').value),dt)}else lock=null;flash=Math.max(0,flash-dt);status()}draw();requestAnimationFrame(frame)}
 reset();status();requestAnimationFrame(frame);
 </script>
 </body></html>
